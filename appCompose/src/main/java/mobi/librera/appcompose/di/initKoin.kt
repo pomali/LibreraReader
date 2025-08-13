@@ -49,7 +49,7 @@ val appModule = module {
     single<BookRepository> {
         BookRepository(get())
     }
-    single { FilesRepository() }
+    single { FilesRepository(androidContext()) }
     single { GoogleSingInViewModel(get()) }
     single { UserPreferencesRepository(get()) }
 

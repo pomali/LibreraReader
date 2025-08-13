@@ -1,36 +1,57 @@
 package mobi.librera.appcompose.core
 
-import android.os.Environment
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import java.io.File
 
-val DEFAULT_SEARCH_DIR = Environment.getExternalStoragePublicDirectory(
-    Environment.DIRECTORY_DOWNLOADS
-)
+class FilesRepository(private val context: Context) {
 
-class FilesRepository() {
-
-    fun getAllBooks(isPDF: Boolean, isEPUB: Boolean, searchDir: String): List<String> {
+    fun getAllBooks(isPDF: Boolean, isEPUB: Boolean, searchDirUri: Uri): List<String> {
         val foundFiles = mutableListOf<String>()
-
-
-        val downloadsDir =
-            if (searchDir.toFile().isDirectory) searchDir.toFile() else DEFAULT_SEARCH_DIR
-
-        println("Search Dir: $downloadsDir")
-
-        downloadsDir.walkTopDown().filter { it.isFile }.forEach { file ->
-            val ext = file.extension.lowercase()
-            if (isPDF && ext == "pdf") {
-                foundFiles.add(file.absolutePath)
-            } else if (isEPUB && ext == "epub") {
-                foundFiles.add(file.absolutePath)
-            }
+        if (DocumentsContract.isTreeUri(searchDirUri)) {
+            walkDocumentTree(foundFiles, searchDirUri, isPDF, isEPUB)
         }
         return foundFiles
     }
 
+    private fun walkDocumentTree(foundFiles: MutableList<String>, treeUri: Uri, isPDF: Boolean, isEPUB: Boolean) {
+        val contentResolver = context.contentResolver
+        val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, DocumentsContract.getTreeDocumentId(treeUri))
+
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+
+        try {
+            contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                val documentIdIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                val displayNameIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                val mimeTypeIndex = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+
+                while (cursor.moveToNext()) {
+                    val documentId = cursor.getString(documentIdIndex)
+                    val displayName = cursor.getString(displayNameIndex)
+                    val mimeType = cursor.getString(mimeTypeIndex)
+                    val childUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId)
+
+                    if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        walkDocumentTree(foundFiles, childUri, isPDF, isEPUB)
+                    } else {
+                        val ext = displayName.substringAfterLast('.', "").lowercase()
+                        if ((isPDF && (ext == "pdf" || mimeType == "application/pdf")) || (isEPUB && (ext == "epub" || mimeType == "application/epub+zip"))) {
+                            foundFiles.add(childUri.toString())
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            // Log the exception or handle it as needed
+            e.printStackTrace()
+        }
+    }
 }
 
 fun String.toFile(): File = File(this)
-
-

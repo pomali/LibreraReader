@@ -19,6 +19,7 @@ class UserPreferencesRepository(private val context: Context) {
 
     private object PreferencesKeys {
         val USER_NAME = stringPreferencesKey("user_name")
+        val FOLDER_URI = stringPreferencesKey("folder_uri")
         val IS_DARK_MODE_ENABLED = booleanPreferencesKey("is_dark_mode_enabled")
         val APP_LAUNCH_COUNT = intPreferencesKey("app_launch_count")
     }
@@ -26,6 +27,11 @@ class UserPreferencesRepository(private val context: Context) {
     val userName: Flow<String> = context.userPreferencesDataStore.data
         .map { preferences ->
             preferences[PreferencesKeys.USER_NAME] ?: "Guest"
+        }
+
+    val folderUri: Flow<String?> = context.userPreferencesDataStore.data
+        .map { preferences ->
+            preferences[PreferencesKeys.FOLDER_URI]
         }
 
     val isDarkModeEnabled: Flow<Boolean> = context.userPreferencesDataStore.data
@@ -37,6 +43,12 @@ class UserPreferencesRepository(private val context: Context) {
         .map { preferences ->
             preferences[PreferencesKeys.APP_LAUNCH_COUNT] ?: 0
         }
+
+    suspend fun saveFolderUri(uri: String) {
+        context.userPreferencesDataStore.edit { settings ->
+            settings[PreferencesKeys.FOLDER_URI] = uri
+        }
+    }
 
     suspend fun saveUserName(name: String) {
         context.userPreferencesDataStore.edit { settings ->

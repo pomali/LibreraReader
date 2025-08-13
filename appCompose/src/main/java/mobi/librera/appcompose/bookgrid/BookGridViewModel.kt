@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import mobi.librera.appcompose.booksync.FirestoreBooksRepository
-import mobi.librera.appcompose.core.DEFAULT_SEARCH_DIR
+import androidx.core.net.toUri
 import mobi.librera.appcompose.core.FilesRepository
 import mobi.librera.appcompose.datastore.UserPreferencesRepository
 import mobi.librera.appcompose.room.Book
@@ -29,10 +29,10 @@ class BookGridViewModel(
     private val preferenecesRepository: UserPreferencesRepository,
 ) : ViewModel() {
 
-    val searchPath: StateFlow<String> = preferenecesRepository.userName.stateIn(
+    val searchPath: StateFlow<String?> = preferenecesRepository.folderUri.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
-        initialValue = DEFAULT_SEARCH_DIR.path
+        initialValue = null
     )
 
     val isDarkModeEnabled: StateFlow<Boolean> = preferenecesRepository.isDarkModeEnabled.stateIn(
@@ -46,7 +46,7 @@ class BookGridViewModel(
     }
 
     fun updateSearchPath(name: String) = viewModelScope.launch {
-        preferenecesRepository.saveUserName(name)
+        preferenecesRepository.saveFolderUri(name)
     }
 
     var listGridStates = LazyGridState(0, 0)
@@ -72,10 +72,11 @@ class BookGridViewModel(
 
 
     public fun loadInitialBooks() = viewModelScope.launch {
-        val currentBooks = bookRepository.getAllBooks().first()
-
-        if (currentBooks.isEmpty()) {
-            searchBooks()
+        if (searchPath.value != null) {
+            val currentBooks = bookRepository.getAllBooks().first()
+            if (currentBooks.isEmpty()) {
+                searchBooks()
+            }
         }
     }
 
@@ -86,10 +87,12 @@ class BookGridViewModel(
 
     fun searchBooks() = viewModelScope.launch(Dispatchers.IO) {
         bookRepository.deleteAllBooks()
-        val booksToInsert = filesRepository.getAllBooks(
-            isPDF = isSearchPDF, isEPUB = isSearchEPUB, searchPath.first()
-        ).map { Book(it) }
-        bookRepository.insertAll(booksToInsert)
+        searchPath.value?.let { uriString ->
+            val booksToInsert = filesRepository.getAllBooks(
+                isPDF = isSearchPDF, isEPUB = isSearchEPUB, uriString.toUri()
+            ).map { Book(it) }
+            bookRepository.insertAll(booksToInsert)
+        }
     }
 
     val getAllSelectedBooks = bookRepository.getAllSelected()
